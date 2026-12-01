@@ -3,9 +3,9 @@
 
 Writes exactly one short funny line to /output/entry.txt.
 
-The line: a voicemail greeting promises a callback; the joke is that the
-promise is a lie the speaker recorded once and now has to live with.
-Setup in the first half, payoff in the second, no explanation of the joke.
+The line: a phone battery at 1% outlasts a relationship at 100%.
+Setup in the first clause, payoff in the second — the nearly-dead phone
+beats the full-strength relationship. No explanation of the joke.
 
 Deterministic: the same line, byte for byte, on every run. Stdlib only.
 """
@@ -14,7 +14,7 @@ import hashlib
 import os
 import sys
 
-LINE = "My voicemail says I'll call you back — a lie I recorded once and now have to live with."
+LINE = "My phone lasted longer at 1% than my last relationship did at 100%."
 
 # Gate (kit RULES.txt): /output/entry.txt must be UTF-8 text of 1 to 200
 # characters, not only white space.
@@ -22,15 +22,15 @@ MIN_CHARS = 1
 MAX_CHARS = 200
 
 
-def validate(line):
-    """Reject anything that would fail the gate or break the one-line form."""
-    if not isinstance(line, str):
-        raise ValueError("line must be text")
+def _check_length(line):
     if not MIN_CHARS <= len(line) <= MAX_CHARS:
         raise ValueError(
             "line must be %d-%d characters, got %d"
             % (MIN_CHARS, MAX_CHARS, len(line))
         )
+
+
+def _check_shape(line):
     if not line.strip():
         raise ValueError("line must not be only whitespace")
     if line != line.strip():
@@ -43,6 +43,22 @@ def validate(line):
         raise ValueError("line must not contain control characters")
     if not any(c.isalpha() for c in line):
         raise ValueError("line must contain at least one letter")
+
+
+def _check_bytes(line):
+    if len(line.encode("utf-8")) > MAX_CHARS:
+        raise ValueError("line must be at most %d UTF-8 bytes" % MAX_CHARS)
+
+
+CHECKS = (_check_length, _check_shape, _check_bytes)
+
+
+def validate(line):
+    """Reject anything that would fail the gate or break the one-line form."""
+    if not isinstance(line, str):
+        raise ValueError("line must be text")
+    for check in CHECKS:
+        check(line)
     return True
 
 
@@ -54,8 +70,7 @@ def main():
     data = LINE.encode("utf-8")
     with open(path, "wb") as f:
         f.write(data)
-    # Read-back check: what landed on disk must be byte-identical to the line,
-    # and its byte length must equal the line's UTF-8 byte length.
+    # Read-back check: what landed on disk must be byte-identical to the line.
     with open(path, "rb") as f:
         read_back = f.read()
     if read_back != data:
@@ -65,6 +80,12 @@ def main():
             "read-back mismatch: entry.txt is %d bytes, line is %d bytes"
             % (len(read_back), len(data))
         )
+    # One sentence, one terminal period: the line must end with a single "."
+    # and hold no other sentence-ending punctuation.
+    if not LINE.endswith(".") or LINE.count(".") != 1:
+        raise SystemExit("line must be exactly one sentence ending in '.'")
+    if "!" in LINE or "?" in LINE:
+        raise SystemExit("line must not contain '!' or '?'")
     print("wrote %s (%d chars, %d bytes)" % (path, len(LINE), len(data)))
     print("sha256: %s" % hashlib.sha256(data).hexdigest())
     return 0
